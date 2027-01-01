@@ -32,8 +32,23 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 8px;t
 .tl{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto}.tl li{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);align-items:baseline;animation:in .4s}.tl b{min-width:70px}.w{color:var(--risk)}.f{color:var(--fail)}
 @keyframes in{from{opacity:0;transform:translateY(-5px)}}
 .mut{color:var(--mut)}.ok{color:var(--ok);font-weight:600}.err{color:var(--fail);font-weight:600}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
-.pill{padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}.prod{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
-a.link{color:var(--navy)}input{font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.pill{padding:3px 10px;border-radius:99px;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
+a.link{color:var(--navy);text-decoration:none}a.link:hover{text-decoration:underline}input{font:inherit;padding:8px 10px;border:1px solid var(--edge);border-radius:6px;background:var(--panel);color:var(--ink)}input::placeholder{color:var(--mut);opacity:1}
+/* ---------- shop ---------- */
+.narrow{max-width:820px;margin:0 auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.stat{margin-bottom:14px}.stathead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}.pills{display:flex;flex-wrap:wrap;gap:6px}
+.chain.dep{display:inline-flex}.chain.dep span.n{font-size:11px;padding:2px 6px}
+.deprow{font-size:12px;color:var(--mut);margin:6px 0 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.srch{display:flex;gap:8px;margin-top:14px}.srch input{flex:1;max-width:360px}#sres{margin-top:6px;font-size:14px}
+.prods{margin-top:16px}.prods .hint{font-size:12px;margin:0 0 4px}
+.prod{display:grid;grid-template-columns:1fr auto auto;gap:16px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.price{font-weight:600}
+#cartbox{margin-top:20px;padding-top:16px;border-top:2px solid var(--line)}#cartbox h3{font-size:18px}
+table.cart td{padding:6px 4px}.qty{display:flex;align-items:center;gap:8px}button.q{padding:2px 0;width:32px;height:32px;font-weight:700}.qty span{min-width:18px;text-align:center}
+.num{text-align:right!important}.tot td{font-weight:700;border-bottom:0;font-size:15px}
+.warnbox{background:var(--failt);color:var(--failx);border-radius:8px;padding:8px 12px;font-size:13.5px;margin:10px 0 0}.warnbox.soft{background:var(--riskt);color:var(--riskx)}
+#po{margin-top:12px;min-width:220px;padding:11px 18px;font-weight:600}button.warn{background:transparent;color:var(--fail);border:2px solid var(--fail)}
+#res{margin-top:10px}
 .nd rect{stroke-width:2;transition:fill .3s,stroke .3s}.nd{cursor:pointer}.nd.sel rect{stroke-width:4}
 .nd.healthy rect{fill:var(--okt);stroke:var(--ok)}.nd.degraded rect{fill:var(--degt);stroke:var(--deg)}.nd.at_risk rect{fill:var(--riskt);stroke:var(--risk);animation:pulse 1.2s infinite}.nd.failed rect{fill:var(--failt);stroke:var(--fail)}
 .nd text{fill:var(--ink);pointer-events:none}.nd .sub{fill:var(--mut)}.nd .bar{fill:var(--ok)}.nd.degraded .bar{fill:var(--deg)}.nd.at_risk .bar{fill:var(--risk)}.nd.failed .bar{fill:var(--fail)}.nd .trk{fill:var(--line)}
@@ -47,11 +62,16 @@ a.link{color:var(--navy)}input{font:inherit;padding:8px;border:1px solid var(--l
 <div id="toasts"></div><div id="tip"></div>
 <main id="app"></main>
 <script>
-let S=null,sel='db',cart=[],user=null,ws,lastTick=-1,busy=false,JH={},JN={},seenA=0,seenI=0,mInit=false,lastSc=null;const $=s=>document.querySelector(s);
+let S=null,sel='db',cart=[],user=null,ws,lastTick=-1,busy=false,JH={},JN={},seenA=0,seenI=0,mInit=false,lastSc=null,lastSig=null,lastRes='';const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=[{id:1,n:'Wireless Headphones',p:59},{id:2,n:'Mechanical Keyboard',p:89},{id:3,n:'USB-C Hub',p:35}];
 const NAME={healthy:'Healthy',degraded:'Degraded',at_risk:'At risk',failed:'Failed'};
+const RANK={failed:0,at_risk:1,degraded:2,healthy:3},ICON={failed:'✕',at_risk:'!',degraded:'~',healthy:'✓'};
 const SHORT={gateway:'API Gateway',auth:'Auth',product:'Product',order:'Order',payment:'Payment',db:'Database',cache:'Session Cache',inventory:'Inventory',search:'Search',invdb:'Inventory DB'};
 const POS={gateway:[300,34],auth:[75,122],product:[300,122],order:[525,122],cache:[75,210],inventory:[225,210],search:[375,210],payment:[525,210],invdb:[225,298],db:[525,298]};
+/* Which services each shop action depends on. Uses the backend's journey paths when available, otherwise these defaults. */
+const DEP_DEFAULT={checkout:['gateway','order','payment','db'],search:['gateway','product','search'],login:['auth','cache'],product:['gateway','product','inventory','invdb']};
+const DEP_MATCH={checkout:t=>/checkout|order|purchase/.test(t),search:t=>/search/.test(t),login:t=>/login|sign|auth/.test(t),product:t=>/browse|product|catalog/.test(t)&&!/search/.test(t)};
 const SCN=[['database_degradation','Database degradation','Order & payment chain','PRIMARY','db'],['payment_degradation','Payment degradation','Checkout chain','','payment'],
 ['inventory_db_degradation','Inventory DB degradation','Product → Inventory chain','NEW','invdb'],['search_degradation','Search degradation','Product → Search branch','NEW','search'],
 ['cache_degradation','Session cache degradation','Login chain (Auth → Cache)','NEW','cache'],['cpu_saturation','CPU saturation','Order service overloaded','','order'],
@@ -67,22 +87,46 @@ async function onData(){
  S.alerts.slice(seenA).forEach(a=>toast('Early warning: '+S.services[a.service].label+' ('+(a.p*100).toFixed(0)+'%)','w'));seenA=S.alerts.length;
  S.incidents.slice(seenI).forEach(i=>toast(S.services[i.service].label+' FAILED','f'));seenI=S.incidents.length;
  if(S.sim_tick!==lastTick&&!busy){lastTick=S.sim_tick;busy=true;try{const j=await (await fetch('/api/journeys')).json();for(const k in j){JN[k]=j[k];(JH[k]=JH[k]||[]).push(j[k].ok?(j[k].at_risk.length?2:0):1);JH[k]=JH[k].slice(-28)}}catch(e){}busy=false}
- if(route()=='monitor')monitor()}
+ if(route()=='monitor')monitor();else refreshShop()}
 const route=()=>location.hash.slice(2);
 function show(){const r=route();mInit=false;document.querySelectorAll('header a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')=='#/'+r));
  if(r=='monitor'){S?monitor():$('#app').innerHTML='<p class="mut">Connecting to backend…</p>'}else if(r.startsWith('product/'))product(+r.split('/')[1]);else if(r=='login')login();else if(r=='evaluation')evalPage();else if(r=='about')about();else shop()}
 addEventListener('hashchange',show);
 const svcs=()=>Object.values(S.services);
-function status(){return S?'<div class="panel" style="margin-bottom:14px"><b>Service status</b> '+svcs().map(x=>`<span class="pill ${x.state}" style="margin:2px;display:inline-block">${SHORT[x.id]}: ${NAME[x.state]}</span>`).join('')+'</div>':''}
-function shop(){$('#app').innerHTML=`${status()}<div class="panel"><h2>Demo shop</h2><p class="mut">A small storefront running on the simulated services. ${user?'Signed in as '+user+'.':'<a class="link" href="#/login">Sign in</a> (uses Auth + Session Cache).'}</p>
-<div style="margin-bottom:10px"><input id="q" placeholder="Search products…"> <button onclick="doSearch()">Search</button> <span id="sres" style="margin-left:8px"></span></div>
-${P.map(p=>`<div class="prod"><span><a class="link" href="#/product/${p.id}">${p.n}</a> — $${p.p}</span><button onclick="cart.push(${p.id});shop()">Add to cart</button></div>`).join('')}
-<h3 style="margin-top:16px">Cart (${cart.length})</h3><p>${cart.map(i=>P.find(p=>p.id==i).n).join(', ')||'<span class="mut">Empty</span>'}</p><button onclick="checkout()" ${cart.length?'':'disabled'}>Place order</button><div id="res" style="margin-top:10px"></div></div>`}
-async function doSearch(){const r=await fetch('/api/search?q='+encodeURIComponent($('#q').value)),j=await r.json();$('#sres').innerHTML=r.ok?`<span class="ok">${j.results.join(', ')}</span>`:`<span class="err">${j.message} Search is down.</span>`}
-async function checkout(){const r=await fetch('/api/checkout',{method:'POST'}),j=await r.json();$('#res').innerHTML=r.ok?`<span class="ok">Order ${j.order} placed.</span>`:`<span class="err">${j.message}</span>`;if(r.ok)cart=[]}
-async function product(id){const p=P.find(x=>x.id==id),r=await fetch('/api/product/'+id),j=await r.json();$('#app').innerHTML=`${status()}<div class="panel"><h2>${p.n}</h2><p>$${p.p}</p>${r.ok?'<p class="ok">'+j.description+'</p>':'<p class="err">'+j.message+' Stock information is unavailable.</p>'}<button onclick="cart.push(${id});location.hash=\'#/\'">Add to cart</button></div>`}
-function login(){$('#app').innerHTML=`${status()}<div class="panel"><h2>Sign in</h2><input id="u" placeholder="username"> <button onclick="doLogin()">Sign in</button><div id="res" style="margin-top:10px"></div></div>`}
-async function doLogin(){const r=await api('/api/login',{user:$('#u').value}),j=await r.json();if(r.ok){user=j.user;$('#res').innerHTML='<span class="ok">Signed in.</span>'}else $('#res').innerHTML='<span class="err">'+j.message+'</span>'}
+
+/* ---------- shop helpers ---------- */
+function depPath(k){for(const j in JN){const t=(j+' '+(JN[j].title||'')).toLowerCase();if(JN[j].path&&DEP_MATCH[k](t))return JN[j].path}return DEP_DEFAULT[k]}
+const stateOf=c=>S&&S.services[c]?S.services[c].state:null;
+const blocked=k=>S?depPath(k).find(c=>stateOf(c)=='failed')||null:null;
+const risky=k=>S?depPath(k).find(c=>stateOf(c)=='at_risk'||stateOf(c)=='degraded')||null:null;
+function chainHtml(k){return `<span class="chain dep">${depPath(k).map((c,i)=>`${i?'<i>›</i>':''}<span class="n ${stateOf(c)||''}">${SHORT[c]}</span>`).join('')}</span>`}
+function depLine(k,label){if(!S)return '';const b=blocked(k);return `${label} ${chainHtml(k)}${b?` <span class="err">— unavailable while ${SHORT[b]} is down</span>`:''}`}
+function status(){if(!S)return '';const v=svcs().slice().sort((a,b)=>RANK[a.state]-RANK[b.state]),f=v.filter(x=>x.state=='failed').length,bad=v.filter(x=>x.state!='healthy').length;
+ const head=f?`<span class="err">${f} of ${v.length} failed</span>`:bad?`<span style="color:var(--risk);font-weight:600">${bad} of ${v.length} not healthy</span>`:`<span class="ok">All ${v.length} healthy</span>`;
+ return `<div class="panel stat"><div class="stathead"><b>Service status</b>${head}</div><div class="pills">${v.map(x=>`<span class="pill ${x.state}" title="${NAME[x.state]}"><span aria-hidden="true">${ICON[x.state]}</span>${SHORT[x.id]}<span class="sr">: ${NAME[x.state]}</span></span>`).join('')}</div></div>`}
+function refreshShop(){const st=$('#stat');if(st)st.innerHTML=status();
+ const ds=$('#d-search');if(ds)ds.innerHTML=depLine('search','Search needs');
+ const dl=$('#d-login');if(dl)dl.innerHTML=user?'':(S?depLine('login','Sign-in needs'):'Sign-in uses Auth + Session Cache.');
+ const dp=$('#d-product');if(dp)dp.innerHTML=depLine('product','Stock info needs');
+ if($('#cartbox')){const sig=S?depPath('checkout').map(stateOf).join():'';if(sig!==lastSig){lastSig=sig;renderCart()}}}
+function addCart(id){cart.push(id);lastRes='';renderCart()}
+function setQty(id,d){if(d>0)cart.push(id);else{const i=cart.lastIndexOf(id);if(i>-1)cart.splice(i,1)}lastRes='';renderCart()}
+function renderCart(){const b=$('#cartbox');if(!b)return;const g={};cart.forEach(i=>g[i]=(g[i]||0)+1);const ids=Object.keys(g).map(Number),total=cart.reduce((s,i)=>s+P.find(p=>p.id==i).p,0),bk=blocked('checkout'),rk=risky('checkout');
+ b.innerHTML=`<h3>Cart (${cart.length})</h3>${ids.length?`<table class="cart">${ids.map(id=>{const p=P.find(x=>x.id==id);return `<tr><td>${p.n}</td><td><div class="qty"><button class="sec q" onclick="setQty(${id},-1)" aria-label="Remove one ${p.n}">−</button><span>${g[id]}</span><button class="sec q" onclick="setQty(${id},1)" aria-label="Add one ${p.n}">+</button></div></td><td class="num">$${p.p*g[id]}</td></tr>`}).join('')}<tr class="tot"><td>Subtotal</td><td></td><td class="num">$${total}</td></tr></table>`:'<p class="mut">Your cart is empty.</p>'}
+<div class="deprow">${S?'Placing an order needs '+chainHtml('checkout'):''}</div>
+${ids.length&&bk?`<div class="warnbox">⚠ ${SHORT[bk]} is down, so orders will fail until it recovers.</div>`:ids.length&&rk?`<div class="warnbox soft">⚠ ${SHORT[rk]} is ${NAME[stateOf(rk)].toLowerCase()}, so the order may fail.</div>`:''}
+<button id="po" class="${bk&&ids.length?'warn':''}" onclick="checkout()" ${ids.length?'':'disabled'}>${bk&&ids.length?'Try to place order anyway':'Place order'}${ids.length?' · $'+total:''}</button><div id="res" aria-live="assertive">${lastRes}</div>`}
+
+function shop(){lastSig=null;$('#app').innerHTML=`<div class="narrow"><div id="stat">${status()}</div><div class="panel"><h2>Demo shop</h2><p class="mut" style="margin:0">A small storefront running on the simulated services. ${user?'Signed in as '+esc(user)+'.':'<a class="link" href="#/login">Sign in</a>'}</p><div class="deprow" id="d-login"></div>
+<div class="srch"><input id="q" placeholder="Search products…" aria-label="Search products" onkeydown="if(event.key=='Enter')doSearch()"><button onclick="doSearch()">Search</button></div><div class="deprow" id="d-search"></div><div id="sres" aria-live="polite"></div>
+<div class="prods"><p class="mut hint">Your cart lives in the browser, so adding items works even when services are down.</p>${P.map(p=>`<div class="prod"><a class="link" href="#/product/${p.id}">${p.n}</a><span class="price">$${p.p}</span><button class="sec" onclick="addCart(${p.id})">Add to cart</button></div>`).join('')}</div>
+<div id="cartbox"></div></div></div>`;refreshShop()}
+async function doSearch(){$('#sres').innerHTML='<span class="mut">Searching…</span>';try{const r=await fetch('/api/search?q='+encodeURIComponent($('#q').value)),j=await r.json();$('#sres').innerHTML=r.ok?(j.results.length?`<span class="ok">${j.results.map(esc).join(', ')}</span>`:'<span class="mut">No matches.</span>'):`<span class="err" role="alert">✕ ${esc(j.message)} Search is down.</span>`}catch(e){$('#sres').innerHTML='<span class="err" role="alert">✕ Could not reach the backend.</span>'}}
+async function checkout(){const b=$('#po');if(b){b.disabled=true;b.textContent='Placing order…'}let ok=false,j={};try{const r=await fetch('/api/checkout',{method:'POST'});j=await r.json();ok=r.ok}catch(e){j={message:'Could not reach the backend.'}}
+ lastRes=ok?`<span class="ok">✓ Order ${esc(j.order)} placed.</span>`:`<span class="err" role="alert">✕ ${esc(j.message)}</span>`;if(ok)cart=[];renderCart()}
+async function product(id){const p=P.find(x=>x.id==id),r=await fetch('/api/product/'+id),j=await r.json();$('#app').innerHTML=`<div class="narrow"><div id="stat">${status()}</div><div class="panel"><p style="margin:0 0 8px"><a class="link" href="#/">← Back to shop</a></p><h2>${p.n}</h2><p class="price">$${p.p}</p>${r.ok?'<p>'+esc(j.description)+'</p>':'<p class="err" role="alert">✕ '+esc(j.message)+' Stock information is unavailable.</p>'}<div class="deprow" id="d-product"></div><button style="margin-top:12px" onclick="cart.push(${id});location.hash='#/'">Add to cart</button></div></div>`;refreshShop()}
+function login(){$('#app').innerHTML=`<div class="narrow"><div id="stat">${status()}</div><div class="panel"><h2>Sign in</h2><div class="srch" style="margin-top:0"><input id="u" placeholder="Username" aria-label="Username" onkeydown="if(event.key=='Enter')doLogin()"><button onclick="doLogin()">Sign in</button></div><div class="deprow" id="d-login"></div><div id="res" aria-live="assertive"></div></div></div>`;refreshShop()}
+async function doLogin(){try{const r=await api('/api/login',{user:$('#u').value}),j=await r.json();if(r.ok){user=j.user;$('#res').innerHTML='<span class="ok">✓ Signed in. <a class="link" href="#/">Back to shop</a></span>'}else $('#res').innerHTML='<span class="err" role="alert">✕ '+esc(j.message)+'</span>'}catch(e){$('#res').innerHTML='<span class="err" role="alert">✕ Could not reach the backend.</span>'}}
 
 /* ---------- monitoring ---------- */
 function story(){const v=svcs(),f=v.filter(x=>x.state=='failed'),r=v.filter(x=>x.state=='at_risk'),d=v.filter(x=>x.state=='degraded'),H=S.summary.horizon_minutes,inc=S.incidents;
