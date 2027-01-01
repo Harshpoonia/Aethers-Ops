@@ -27,10 +27,11 @@ class Net(nn.Module):
 VARIANTS = {"lstm": dict(use_graph=False, use_lstm=True), "gcn": dict(use_graph=True, use_lstm=False),
             "gcn_lstm": dict(use_graph=True, use_lstm=True)}
 
-def train_torch(name, Xtr, Ytr, Vtr, Xva, Yva, Vva, epochs=30, seed=0):
+def train_torch(name, Xtr, Ytr, Vtr, Xva, Yva, Vva, epochs=30, seed=0, pw_mode="ratio"):
     from sklearn.metrics import average_precision_score
     torch.manual_seed(seed); m = Net(**VARIANTS[name]); opt = torch.optim.Adam(m.parameters(), 2e-3)
-    pw = torch.tensor(float((1 - Ytr[Vtr]).sum() / max(Ytr[Vtr].sum(), 1)))
+    ratio = float((1 - Ytr[Vtr]).sum() / max(Ytr[Vtr].sum(), 1))          # about 45 healthy windows per failing one
+    pw = torch.tensor({"ratio": ratio, "sqrt": ratio ** 0.5, "none": 1.0}[pw_mode])
     lossf = nn.BCEWithLogitsLoss(reduction="none", pos_weight=pw)
     Xt, Yt, Vt = map(torch.tensor, (Xtr, Ytr, Vtr.astype("float32"))); best, bs = -1, None
     for ep in range(epochs):

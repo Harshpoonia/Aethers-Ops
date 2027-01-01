@@ -1,5 +1,5 @@
 """Train + evaluate baselines; save artifacts. Run: python -m ml.train"""
-import json, pathlib, sys, time, joblib, numpy as np
+import argparse, json, pathlib, sys, time, joblib, numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
@@ -36,6 +36,11 @@ def early_warning(runs, meta, P, Y, V, thr):
                 by_scenario={k: {"detected": v[0], "incidents": v[1]} for k, v in by_kind.items()})
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="runs/latest", help="folder for this run's models and results (never the deployed ml/artifacts unless you say so)")
+    ap.add_argument("--pw", default="ratio", choices=["ratio", "sqrt", "none"], help="positive-class weight in the loss")
+    args = ap.parse_args()
+    global ART; ART = pathlib.Path(args.out); ART.mkdir(parents=True, exist_ok=True)
     cfg = CFG["training"]; runs = gen_runs(cfg["n_runs"], cfg["seed"]); tr, va, te = chrono_split(runs)
     sc = fit_scaler(tr); json.dump(sc, open(ART / "scaler.json", "w"))
     D = {k: windows(r, sc) for k, r in (("tr", tr), ("va", va), ("te", te))}
@@ -52,7 +57,7 @@ def main():
     try:
         from ml.torch_models import train_torch, predict_torch; import torch
         for name in ("lstm", "gcn", "gcn_lstm"):
-            m = train_torch(name, Xtr, Ytr, Vtr, Xva, Yva, Vva); torch.save(m.state_dict(), ART / f"{name}.pt")
+            m = train_torch(name, Xtr, Ytr, Vtr, Xva, Yva, Vva, pw_mode=args.pw); torch.save(m.state_dict(), ART / f"{name}.pt")
             preds[name] = (predict_torch(m, Xva).reshape(-1), predict_torch(m, Xte).reshape(-1))
     except ImportError:
         print("PyTorch not installed: LSTM/GCN/GCN+LSTM NOT trained in this run.")
