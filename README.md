@@ -1,12 +1,16 @@
 # AetherOps
 
-**Predictive failure detection for distributed systems, using a Graph Convolutional Network and an LSTM.**
+**Warns that a service is about to fail, up to five minutes ahead.**
 
-AetherOps predicts, every minute, the probability that each service in a distributed application will fail within the next **5 minutes**, so an early warning can be raised before users notice. It includes a simulator of a 10-service e-commerce application, an ML pipeline, a FastAPI backend and a live web dashboard.
+Every minute, AetherOps estimates how likely each service in a simulated 10-service shop is to fail within the next 5 minutes. On held-out simulated runs it caught 98 of 104 incidents, and about one alert in three was false.
+
+![Dependency graph with the database at 96% failure risk while still running](assets/early-warning.png)
+
+*The model flags the database at 96% before it fails. Database degradation scenario, run locally.*
 
 **Live demo:** https://aethers-ops.onrender.com (free tier, the first load can take about a minute to wake up)
 
-> Capstone project, Thapar Institute of Engineering and Technology, Patiala.
+> Capstone project by a team of four, Thapar Institute of Engineering and Technology, Patiala.
 
 ---
 
@@ -70,13 +74,13 @@ Held-out test set: 55 runs, 104 incidents.
 
 Median warning time is 5 minutes for all models. Averaged over five seeds, GCN+LSTM detects **93.4%** of incidents (the highest), with PR-AUC 0.784 +/- 0.083.
 
-**Honest reading.** GCN+LSTM catches the most incidents early, but random forest has slightly better precision, F1 and PR-AUC, and the differences between the better models are within noise (standard deviation about 0.08). We do not claim GCN+LSTM is the most accurate model overall. All 6 misses of GCN+LSTM are sudden failures, which have no warning signs for the failing service. Precision is about 0.64, so roughly one alert in three is false.
+**How to read this.** GCN+LSTM catches the most incidents early, but random forest has slightly better precision, F1 and PR-AUC, and the differences between the better models are within noise (standard deviation about 0.08). We do not claim GCN+LSTM is the most accurate model overall. All 6 misses of GCN+LSTM are sudden failures, which have no warning signs for the failing service. Precision is about 0.64, so roughly one alert in three is false.
 
 ## Getting started (Windows, PowerShell)
 
 ```powershell
-git clone https://github.com/<your-username>/<your-repo>.git
-cd <your-repo>
+git clone https://github.com/Harshpoonia/Aethers-Ops.git
+cd Aethers-Ops
 
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -145,15 +149,16 @@ The backend and frontend deploy to Render (`render.yaml`, Docker). The database 
 - About one alert in three is a false alarm.
 - Future work: real data, downstream effects, fewer false alarms, automatic remediation.
 
-## Documentation
-
-- Capstone report and IEEE-format paper (see `docs/`).
-- Presentation slides.
-
 ## Team
 
-[Harsh Poonia] ([2025010039]), [Ishika Sidana] ([2025010047]), [Kartik Baghel] ([2025010055]), [Mansha Setia] ([2025010066])
-Mentor: [Dr. Chinu], Computer Science and Engineering Department, TIET Patiala.
+| Member | Role | Work |
+|---|---|---|
+| Harsh Poonia | ML and methodology lead | Simulator, dependency graph, preprocessing, GCN+LSTM model, training, alert logic |
+| Ishika Sidana | Research and documentation lead | Problem definition, literature survey, research gaps, report and paper |
+| Mansha Setia | Backend and dashboard developer | FastAPI backend, live updates, PostgreSQL storage, dashboard, Render deployment |
+| Kartik Baghel | Testing and evaluation lead | Baselines, five-seed experiments, tests, results analysis, limitations |
+
+Mentor: Dr. Chinu, Computer Science and Engineering Department, TIET Patiala.
 
 ## License
 
